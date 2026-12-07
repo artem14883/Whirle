@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Comfortaa:wght@400;600;700&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://js.hcaptcha.com/1/api.js?onload=hcapInit&render=explicit" async defer></script>
 <style>
   :root{
     --pink:#ff5c8a;
@@ -235,6 +236,10 @@
       </div>
       <div style="height:16px"></div>
       <span class="err" id="flowErr">Обери, будь ласка, варіант 🙈</span>
+      <!-- honeypot: справжня людина його не бачить і не заповнює -->
+      <input type="checkbox" name="botcheck" id="botcheck" class="hidden" style="display:none" tabindex="-1" autocomplete="off">
+      <div id="hcap" style="display:flex;justify-content:center;margin:4px 0 10px"></div>
+      <span class="err" id="capErr">Познач, будь ласка, «I am human» 🤍</span>
       <div class="row">
         <button class="btn ghost" onclick="show('s4')">← Назад</button>
         <button class="btn gold" onclick="finish()" id="finishBtn">Готово 💞</button>
@@ -268,6 +273,9 @@
    3) Встав його нижче замість ВСТАВ_СЮДИ_КЛЮЧ                              */
 const WEB3FORMS_KEY = "3de979c6-d92b-4cca-81f4-7770a88c0a03";
 const NOTIFY_EMAIL  = "ripaartem25@gmail.com";
+/* безкоштовний спільний sitekey hCaptcha для Web3Forms (docs.web3forms.com) */
+const HCAPTCHA_SITEKEY = "50b2fe65-b00b-4b9e-ad62-3ba471098be2";
+let hcapId = null;
 
 /* ============== STATE ============== */
 const data = { place:null, time:null, flowers:null };
@@ -371,8 +379,25 @@ function onCustomF(){
 }
 
 /* ---- finish + send ---- */
+/* ---- hCaptcha ---- */
+function hcapInit(){
+  try{
+    hcapId = hcaptcha.render('hcap', { sitekey: HCAPTCHA_SITEKEY, theme:'dark', size:'normal',
+      callback: ()=>document.getElementById('capErr').classList.remove('show') });
+  }catch(e){ hcapId = null; }
+}
+/* якщо api.js встиг завантажитись раніше за цей скрипт */
+window.addEventListener('load', ()=>{ if(hcapId===null && typeof hcaptcha!=='undefined') hcapInit(); });
+function hcapToken(){
+  if(hcapId===null || typeof hcaptcha==='undefined') return '';
+  try{ return hcaptcha.getResponse(hcapId) || ''; }catch(e){ return ''; }
+}
+
 async function finish(){
   if(!data.flowers || data.flowers==='__customf__'){ document.getElementById('flowErr').classList.add('show'); return; }
+  if(document.getElementById('botcheck').checked) return;           // бот заповнив приховане поле
+  if(hcapId!==null && !hcapToken()){ document.getElementById('capErr').classList.add('show'); return; }
+  document.getElementById('capErr').classList.remove('show');
   document.getElementById('summary').innerHTML =
     `📍 <b>Місце:</b> ${esc(data.place)}<br>🕐 <b>Час:</b> ${esc(data.time)}<br>🌷 <b>Квіти:</b> ${esc(data.flowers)}`;
   show('s6');
@@ -396,6 +421,8 @@ async function sendEmail(){
         subject:'💖 Діана відповіла на запрошення!',
         from_name:'Запрошення для Діани',
         email:NOTIFY_EMAIL,
+        botcheck:false,
+        'h-captcha-response':hcapToken(),
         'Місце':data.place,'Час':data.time,'Квіти':data.flowers
       })
     });
